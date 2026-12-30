@@ -46,30 +46,46 @@ def build_webgl_html(x_vals: np.ndarray, k_vals: np.ndarray, Z: np.ndarray, prim
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>Prime Wave Interference — 3D Caustic Surface</title>
 <style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  html, body {{ width: 100%; height: 100%; overflow: hidden; background: #070912; color: #e6ecff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }}
-  canvas {{ display: block; width: 100vw; height: 100vh; cursor: grab; }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }}
+  html, body {{
+    width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none;
+    background: #070912; color: #e6ecff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    user-select: none; -webkit-user-select: none;
+  }}
+  canvas {{ display: block; width: 100vw; height: 100vh; cursor: grab; touch-action: none; }}
   canvas:active {{ cursor: grabbing; }}
   #hud {{
-    position: fixed; top: 14px; left: 14px; z-index: 10;
-    background: rgba(11, 14, 28, 0.82); backdrop-filter: blur(10px);
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); z-index: 10;
+    background: rgba(11, 14, 28, 0.84); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
     border: 1px solid rgba(157, 92, 255, 0.45); border-radius: 10px;
-    padding: 14px 16px; width: 300px; box-shadow: 0 0 28px rgba(0, 240, 255, 0.12);
+    padding: 12px 14px; width: min(300px, calc(100vw - 24px));
+    box-shadow: 0 0 28px rgba(0, 240, 255, 0.12);
+    max-height: calc(100vh - 24px); overflow-y: auto;
   }}
-  h1 {{ font-size: 13px; letter-spacing: 0.08em; color: #00f0ff; margin-bottom: 4px; }}
-  .sub {{ font-size: 11px; color: #8c98c6; margin-bottom: 12px; line-height: 1.4; }}
+  #hud.collapsed {{ width: auto; padding: 8px 12px; overflow: visible; }}
+  #hud.collapsed #hudBody {{ display: none; }}
+  .hud-head {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; }}
+  h1 {{ font-size: 12px; letter-spacing: 0.08em; color: #00f0ff; white-space: nowrap; }}
+  #bToggle {{
+    padding: 4px 9px; font-size: 11px; min-height: 28px;
+    background: rgba(0, 240, 255, 0.12); border-color: rgba(0, 240, 255, 0.45);
+  }}
+  #hudBody {{ margin-top: 8px; }}
+  .sub {{ font-size: 11px; color: #8c98c6; margin-bottom: 11px; line-height: 1.4; }}
   .row {{ margin-bottom: 10px; }}
-  .row label {{ display: flex; justify-content: space-between; font-size: 11px; color: #cdd6f4; margin-bottom: 3px; }}
+  .row label {{ display: flex; justify-content: space-between; font-size: 11px; color: #cdd6f4; margin-bottom: 4px; }}
   .row label span {{ color: #ff2bd6; }}
-  input[type=range] {{ width: 100%; accent-color: #00f0ff; cursor: pointer; }}
+  input[type=range] {{ width: 100%; accent-color: #00f0ff; cursor: pointer; height: 22px; }}
   .btns {{ display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }}
   button {{
     background: rgba(24, 30, 58, 0.9); color: #d8e2ff;
     border: 1px solid rgba(0, 240, 255, 0.35); border-radius: 6px;
-    padding: 6px 8px; font-size: 11px; font-family: inherit; cursor: pointer;
-    transition: all 0.15s ease;
+    padding: 8px 8px; font-size: 11px; font-family: inherit; cursor: pointer;
+    transition: all 0.15s ease; touch-action: manipulation;
   }}
   button:hover {{ background: rgba(0, 240, 255, 0.18); border-color: #00f0ff; color: #fff; }}
   button.active {{ background: rgba(255, 43, 214, 0.28); border-color: #ff2bd6; color: #fff; }}
@@ -81,10 +97,16 @@ def build_webgl_html(x_vals: np.ndarray, k_vals: np.ndarray, Z: np.ndarray, prim
     white-space: nowrap;
   }}
   #hint {{
-    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-    background: rgba(11, 14, 28, 0.72); border: 1px solid rgba(157, 92, 255, 0.3);
+    position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    background: rgba(11, 14, 28, 0.76); border: 1px solid rgba(157, 92, 255, 0.3);
     border-radius: 999px; padding: 6px 14px; font-size: 11px; color: #9aa7d6;
-    pointer-events: none;
+    pointer-events: none; max-width: calc(100vw - 24px); text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }}
+  @media (max-width: 680px) {{
+    button {{ padding: 10px 8px; font-size: 12px; }}
+    .plabel {{ font-size: 10px; }}
+    #hint {{ font-size: 10px; padding: 5px 11px; }}
   }}
 </style>
 </head>
@@ -92,36 +114,41 @@ def build_webgl_html(x_vals: np.ndarray, k_vals: np.ndarray, Z: np.ndarray, prim
 <canvas id="gl"></canvas>
 <div id="labels"></div>
 <div id="hud">
-  <h1>PRIME 3D CAUSTIC SURFACE</h1>
-  <div class="sub">H(x, K) = −(√x / K) Σ cos(γₖ ln x)<br>Drag to orbit • Scroll to zoom • Right-drag to pan</div>
+  <div class="hud-head">
+    <h1>PRIME 3D CAUSTICS</h1>
+    <button id="bToggle" onclick="toggleHud()">Hide</button>
+  </div>
+  <div id="hudBody">
+    <div class="sub">H(x, K) = −(√x / K) Σ cos(γₖ ln x)<br>1-finger / drag: orbit • Pinch / scroll: zoom • 2-finger / right-drag: pan</div>
 
-  <div class="row">
-    <label>Height Scale <span id="vH">0.48</span></label>
-    <input id="sH" type="range" min="0.05" max="1.40" step="0.01" value="0.48" />
-  </div>
-  <div class="row">
-    <label>Shadow / Caustic Boost <span id="vC">2.4</span></label>
-    <input id="sC" type="range" min="0.5" max="6.0" step="0.1" value="2.4" />
-  </div>
-  <div class="row">
-    <label>Wave Cutoff K <span id="vK">250</span></label>
-    <input id="sK" type="range" min="4" max="250" step="1" value="250" />
-  </div>
-  <div class="row">
-    <label>Grid Overlay <span id="vG">0.28</span></label>
-    <input id="sG" type="range" min="0.0" max="1.0" step="0.02" value="0.28" />
-  </div>
+    <div class="row">
+      <label>Height Scale <span id="vH">0.48</span></label>
+      <input id="sH" type="range" min="0.05" max="1.40" step="0.01" value="0.48" />
+    </div>
+    <div class="row">
+      <label>Shadow / Caustic Boost <span id="vC">2.4</span></label>
+      <input id="sC" type="range" min="0.5" max="6.0" step="0.1" value="2.4" />
+    </div>
+    <div class="row">
+      <label>Wave Cutoff K <span id="vK">250</span></label>
+      <input id="sK" type="range" min="4" max="250" step="1" value="250" />
+    </div>
+    <div class="row">
+      <label>Grid Overlay <span id="vG">0.28</span></label>
+      <input id="sG" type="range" min="0.0" max="1.0" step="0.02" value="0.28" />
+    </div>
 
-  <div class="btns">
-    <button onclick="setCam('canyon')">Canyon Flyover</button>
-    <button onclick="setCam('twins')">Twin Primes</button>
-    <button onclick="setCam('caustics')">Shadow Caustics</button>
-    <button onclick="setCam('top')">Top-Down Map</button>
-    <button id="bAnim" onclick="toggleAnim()">Play K-Sweep</button>
-    <button id="bNeg" onclick="toggleInvert()">Invert Shadows</button>
+    <div class="btns">
+      <button onclick="setCam('canyon')">Canyon Flyover</button>
+      <button onclick="setCam('twins')">Twin Primes</button>
+      <button onclick="setCam('caustics')">Shadow Caustics</button>
+      <button onclick="setCam('top')">Top-Down Map</button>
+      <button id="bAnim" onclick="toggleAnim()">Play K-Sweep</button>
+      <button id="bNeg" onclick="toggleInvert()">Invert Shadows</button>
+    </div>
   </div>
 </div>
-<div id="hint">X-axis: Number Line (2 → 65) &nbsp;|&nbsp; Depth: Waves K (2 → 250) &nbsp;|&nbsp; Height: Constructive Interference</div>
+<div id="hint">1-finger orbit • Pinch zoom • 2-finger pan</div>
 
 <script>
 const NX = {nx};
@@ -375,15 +402,29 @@ function project(mvp, p3, w, h) {{
   return [(nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h];
 }}
 
-// Orbit camera state
-let yaw = -0.25, pitch = 0.58, dist = 4.5, target = [0.0, 0.15, 0.0];
+// Orbit camera state (pull back slightly on portrait phones so full ridge fits)
+const isPortrait = () => window.innerHeight > window.innerWidth;
+let yaw = -0.25, pitch = 0.56, dist = isPortrait() ? 6.4 : 4.5, target = [0.0, 0.15, 0.0];
 let invert = 1.0, animating = false;
 
+const hudEl = document.getElementById("hud");
+const bToggle = document.getElementById("bToggle");
+window.toggleHud = function(forceCollapse) {{
+  const collapse = typeof forceCollapse === "boolean" ? forceCollapse : !hudEl.classList.contains("collapsed");
+  hudEl.classList.toggle("collapsed", collapse);
+  bToggle.textContent = collapse ? "Controls" : "Hide";
+}};
+// Start collapsed on narrow phone screens so 3D surface fills the display
+if (window.innerWidth <= 680) {{
+  window.toggleHud(true);
+}}
+
 window.setCam = function(mode) {{
-  if (mode === "canyon") {{ yaw = -0.25; pitch = 0.52; dist = 4.3; target = [0.0, 0.15, 0.0]; }}
-  else if (mode === "twins") {{ yaw = 0.12; pitch = 0.38; dist = 2.1; target = [0.45, 0.15, 0.45]; }}
-  else if (mode === "caustics") {{ yaw = 0.02; pitch = 0.28; dist = 3.2; target = [-0.1, 0.05, 0.25]; document.getElementById("sC").value = "4.8"; }}
-  else if (mode === "top") {{ yaw = 0.0; pitch = 1.48; dist = 4.4; target = [0.0, 0.0, 0.0]; }}
+  const kZoom = isPortrait() ? 1.42 : 1.0;
+  if (mode === "canyon") {{ yaw = -0.25; pitch = 0.52; dist = 4.3 * kZoom; target = [0.0, 0.15, 0.0]; }}
+  else if (mode === "twins") {{ yaw = 0.12; pitch = 0.38; dist = 2.1 * kZoom; target = [0.45, 0.15, 0.45]; }}
+  else if (mode === "caustics") {{ yaw = 0.02; pitch = 0.24; dist = 3.2 * kZoom; target = [-0.1, 0.05, 0.25]; document.getElementById("sC").value = "4.8"; }}
+  else if (mode === "top") {{ yaw = 0.0; pitch = 1.48; dist = 4.4 * kZoom; target = [0.0, 0.0, 0.0]; }}
   syncUI();
 }};
 window.toggleAnim = function() {{
@@ -398,6 +439,18 @@ window.toggleInvert = function() {{
   document.getElementById("bNeg").classList.toggle("active", invert < 0);
 }};
 
+function applyPan(dx, dy) {{
+  const s = dist * 0.0015;
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  target[0] -= dx * s * rx;
+  target[2] -= dx * s * rz;
+  target[1] += dy * s;
+}}
+function applyOrbit(dx, dy, sens) {{
+  yaw -= dx * sens;
+  pitch = Math.max(0.02, Math.min(1.52, pitch + dy * sens));
+}}
+
 // Mouse interaction
 let dragging = false, panMode = false, lx = 0, ly = 0;
 canvas.addEventListener("contextmenu", e => e.preventDefault());
@@ -409,19 +462,73 @@ window.addEventListener("mousemove", e => {{
   if (!dragging) return;
   const dx = e.clientX - lx, dy = e.clientY - ly;
   lx = e.clientX; ly = e.clientY;
-  if (panMode) {{
-    const s = dist * 0.0014;
-    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    target[0] -= dx * s * rx; target[2] -= dx * s * rz; target[1] += dy * s;
-  }} else {{
-    yaw -= dx * 0.006;
-    pitch = Math.max(0.08, Math.min(1.52, pitch + dy * 0.006));
-  }}
+  if (panMode) applyPan(dx, dy);
+  else applyOrbit(dx, dy, 0.006);
 }});
 canvas.addEventListener("wheel", e => {{
   e.preventDefault();
-  dist = Math.max(0.9, Math.min(10.0, dist * Math.exp(e.deltaY * 0.001)));
+  dist = Math.max(0.8, Math.min(12.0, dist * Math.exp(e.deltaY * 0.001)));
 }}, {{ passive: false }});
+
+// Touch interaction: 1-finger orbit, 2-finger pinch zoom + pan, double-tap reset
+let touchMode = 0; // 0=none, 1=orbit, 2=pinch+pan
+let tLastX = 0, tLastY = 0, tLastDist = 0, lastTapTime = 0;
+function touchMid(t0, t1) {{
+  return [(t0.clientX + t1.clientX) * 0.5, (t0.clientY + t1.clientY) * 0.5];
+}}
+function touchDist(t0, t1) {{
+  return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+}}
+canvas.addEventListener("touchstart", e => {{
+  e.preventDefault();
+  if (e.touches.length === 1) {{
+    const now = performance.now();
+    if (now - lastTapTime < 280) {{
+      window.setCam("canyon");
+      lastTapTime = 0;
+    }} else {{
+      lastTapTime = now;
+    }}
+    touchMode = 1;
+    tLastX = e.touches[0].clientX;
+    tLastY = e.touches[0].clientY;
+  }} else if (e.touches.length >= 2) {{
+    touchMode = 2;
+    const [mx, my] = touchMid(e.touches[0], e.touches[1]);
+    tLastX = mx; tLastY = my;
+    tLastDist = Math.max(10, touchDist(e.touches[0], e.touches[1]));
+  }}
+}}, {{ passive: false }});
+
+canvas.addEventListener("touchmove", e => {{
+  e.preventDefault();
+  if (e.touches.length === 1 && touchMode === 1) {{
+    const x = e.touches[0].clientX, y = e.touches[0].clientY;
+    applyOrbit(x - tLastX, y - tLastY, 0.0075);
+    tLastX = x; tLastY = y;
+  }} else if (e.touches.length >= 2) {{
+    const [mx, my] = touchMid(e.touches[0], e.touches[1]);
+    const d = Math.max(10, touchDist(e.touches[0], e.touches[1]));
+    if (touchMode === 2) {{
+      applyPan(mx - tLastX, my - tLastY);
+      const scale = tLastDist / d;
+      dist = Math.max(0.8, Math.min(12.0, dist * scale));
+    }}
+    touchMode = 2;
+    tLastX = mx; tLastY = my; tLastDist = d;
+  }}
+}}, {{ passive: false }});
+
+canvas.addEventListener("touchend", e => {{
+  if (e.touches.length === 1) {{
+    touchMode = 1;
+    tLastX = e.touches[0].clientX;
+    tLastY = e.touches[0].clientY;
+  }} else if (e.touches.length === 0) {{
+    touchMode = 0;
+  }}
+}});
+canvas.addEventListener("touchcancel", () => {{ touchMode = 0; }});
 
 const sH = document.getElementById("sH"), sC = document.getElementById("sC"),
       sK = document.getElementById("sK"), sG = document.getElementById("sG");
@@ -488,17 +595,18 @@ function frame() {{
 
   // Update 3D projected prime labels along the back edge (K = active K)
   const w = window.innerWidth, h = window.innerHeight;
+  const hudRect = hudEl.getBoundingClientRect();
   const wz = (0.5 - kFrac) * 3.0 - 0.14;
   for (const item of labelNodes) {{
     const gx = (item.pr - X_MIN) / (X_MAX - X_MIN);
     const wx = (gx - 0.5) * 4.8;
     const pt = project(MVP, [wx, 0.12, wz], w, h);
-    if (pt && pt[0] > 320 || (pt && pt[1] > 290)) {{
+    const underHud = pt && pt[0] >= hudRect.left - 8 && pt[0] <= hudRect.right + 8 &&
+                           pt[1] >= hudRect.top - 8 && pt[1] <= hudRect.bottom + 8;
+    if (pt && !underHud && pt[0] > 8 && pt[0] < w - 8 && pt[1] > 8 && pt[1] < h - 32) {{
       item.el.style.display = "block";
       item.el.style.left = pt[0] + "px";
       item.el.style.top = pt[1] + "px";
-    }} else if (pt) {{
-      item.el.style.display = "none";
     }} else {{
       item.el.style.display = "none";
     }}
